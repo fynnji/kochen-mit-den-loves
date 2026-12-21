@@ -177,7 +177,8 @@ html.sa{--bg:light-dark(#faf7f2,#141210);--soft:light-dark(#f3eee7,#1d1a17);--ca
 .sa .eye{display:block;margin:20px 0 0;font-size:12.5px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:light-dark(#a08f80,#a1968b)}
 .sa h1{font:700 32px/1.1 ui-serif,"New York",Georgia,serif;letter-spacing:-.5px;margin:2px 0 10px}
 .sa h1.notop{margin-top:24px}
-.sa main{padding-top:env(safe-area-inset-top)}
+.sa main{padding-top:calc(env(safe-area-inset-top) + 14px)}
+html.sa body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:5;pointer-events:none}
 .sa .lfil{display:flex;flex-wrap:nowrap;overflow-x:auto;margin:0 -16px 6px;padding:2px 16px 8px;scrollbar-width:none}
 .sa .lfil::-webkit-scrollbar{display:none}
 .sa .chips button{border:0;background:var(--card);color:var(--mute);box-shadow:0 1px 3px rgb(80 60 40/.08);white-space:nowrap;flex:none}
