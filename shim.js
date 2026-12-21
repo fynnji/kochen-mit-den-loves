@@ -97,14 +97,15 @@
     document.body.append(g, d);
     g.onclick = () => { $a("setWho").textContent = "Angemeldet als " + (session?.user?.email || ""); d.showModal(); };
     d.addEventListener("click", e => { if (e.target.closest("[data-close]") || e.target === d) d.close(); });
-    $a("setOut").onclick = async () => { d.close(); await sb.auth.signOut(); location.reload(); };
+    $a("setOut").onclick = async () => { d.close(); try { await flush(); } catch (e) {} Object.keys(localStorage).filter(k => k.startsWith("kml-cache:") || k.startsWith("kml-outbox:")).forEach(k => localStorage.removeItem(k)); await sb.auth.signOut(); location.reload(); };
   }
 
   async function onSession(s) {
     session = s;
     if (!s) { box.hidden = false; $a("gear") && ($a("gear").hidden = true); return; }
     // nur freigeschaltete Konten (Tabelle members) sehen die Daten
-    const { data, error } = await sb.from("members").select("email").limit(1);
+    let data = null, error = true;
+    if (navigator.onLine) { try { ({ data, error } = await sb.from("members").select("email").limit(1)); } catch (e) { error = e; } }
     if (!error && (!data || !data.length)) {
       box.hidden = false; setMode("in");
       say("Dieses Konto ist noch nicht freigeschaltet. Bitte Fynn Bescheid geben.");
@@ -114,10 +115,16 @@
     readyRes();
   }
 
+  // ohne Netz: die zuletzt gespeicherte Anmeldung weiterverwenden
+  const storedSession = () => { try { const j = JSON.parse(localStorage.getItem("kml-auth") || "null"); return j && j.user && j.user.email ? j : null; } catch (e) { return null; } };
+
   addEventListener("DOMContentLoaded", async () => {
     mountAuth(); mountGear();
-    const { data } = await sb.auth.getSession();
-    await onSession(data.session);
+    let s = null;
+    try { const { data } = await sb.auth.getSession(); s = data.session; } catch (e) {}
+    if (!s && !navigator.onLine) s = storedSession();
+    if (!s) { const st = storedSession(); if (st) { try { const r = await fetch(SB_URL + "/auth/v1/health", { method: "HEAD" }); void r; } catch (e) { s = st; } } }
+    await onSession(s);
     sb.auth.onAuthStateChange((ev, s) => {
       if (ev === "SIGNED_IN" && !session) onSession(s);
       else if (ev === "SIGNED_OUT") { session = null; box.hidden = false; }
@@ -128,16 +135,43 @@
   /* ---------- Datenbank: gleiche Form wie claude.use("db") ---------- */
   const colKey = p => (p.startsWith("data/users/") ? "mine" : p);
   const subs = new Map(); // col -> {map, fns}
+  /* Zwischenspeicher auf dem Gerät, damit die App auch ohne Netz (Flugmodus) alles zeigt */
+  const ck = c => "kml-cache:" + me() + ":" + c;
+  const saveCache = c => { try { const s = subs.get(c); localStorage.setItem(ck(c), JSON.stringify([...s.map])); } catch (e) {} };
+  const readCache = c => { try { const j = localStorage.getItem(ck(c)); return j ? new Map(JSON.parse(j)) : null; } catch (e) { return null; } };
+  /* Änderungen ohne Netz: hier sammeln und später nachschicken */
+  const OB = () => "kml-outbox:" + me();
+  const outbox = () => { try { return JSON.parse(localStorage.getItem(OB()) || "[]"); } catch (e) { return []; } };
+  const setOutbox = a => { try { localStorage.setItem(OB(), JSON.stringify(a)); } catch (e) {} };
+  const queue = op => { const a = outbox().filter(o => !(o.col === op.col && o.id === op.id)); a.push(op); setOutbox(a); };
+  const applyPending = (c, map) => { for (const o of outbox()) if (o.col === c) { if (o.del) map.delete(o.id); else map.set(o.id, o.data); } };
+  let flushing = false;
+  async function flush() {
+    if (flushing || !session || !navigator.onLine) return;
+    flushing = true;
+    try {
+      for (const o of outbox()) {
+        const r = o.del
+          ? await sb.from("docs").delete().eq("col", o.col).eq("id", o.id)
+          : await sb.from("docs").upsert({ col: o.col, id: o.id, data: o.data, owner: o.col === "mine" ? me() : null });
+        if (r.error) { if (/fetch|network/i.test(r.error.message || "")) break; }
+        setOutbox(outbox().filter(x => !(x.col === o.col && x.id === o.id && x.t === o.t)));
+      }
+    } catch (e) {} finally { flushing = false; }
+  }
+  const netErr = e => !navigator.onLine || /fetch|network|load failed/i.test((e && e.message) || String(e || ""));
   const emit = c => { const s = subs.get(c); if (!s) return; const snap = { docs: [...s.map].map(([id, data]) => ({ id, data })) }; s.fns.forEach(f => { try { f(snap) } catch (e) { console.error(e) } }); };
 
   async function load(c, onErr) {
     const s = subs.get(c), rows = [];
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await sb.from("docs").select("id,data,owner").eq("col", c).range(from, from + 999);
-      if (error) { onErr && onErr(error); return; }
+      let data, error;
+      try { ({ data, error } = await sb.from("docs").select("id,data,owner").eq("col", c).range(from, from + 999)); } catch (e) { error = e; }
+      if (error) { if (!(s.cached && netErr(error))) onErr && onErr(error); return; }
       rows.push(...data); if (data.length < 1000) break;
     }
     s.map = new Map(rows.filter(r => c !== "mine" || (r.owner || "").toLowerCase() === me()).map(r => [r.id, r.data]));
+    applyPending(c, s.map); s.cached = true; saveCache(c);
     emit(c);
   }
 
@@ -151,35 +185,56 @@
         if (!del && r.col === "mine" && (r.owner || "").toLowerCase() !== me()) return;
         const s = subs.get(r.col);
         if (del) s.map.delete(r.id); else s.map.set(r.id, r.data);
-        emit(r.col);
+        saveCache(r.col); emit(r.col);
       })
       .subscribe();
   }
   // iOS trennt die Live-Verbindung im Hintergrund: beim Zurückkommen alles neu laden
-  addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && session) for (const c of subs.keys()) load(c); });
-  addEventListener("online", () => { if (session) for (const c of subs.keys()) load(c); });
+  const resync = async () => { if (!session || !navigator.onLine) return; live(); await flush(); for (const c of subs.keys()) load(c); };
+  addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") resync(); });
+  addEventListener("online", async () => {
+    if (session && !session.access_token) { try { const { data } = await sb.auth.getSession(); if (data.session) session = data.session; } catch (e) {} }
+    resync();
+  });
 
   const db = {
     collection(path) {
       const c = colKey(path);
       return {
         onSnapshot(fn, onErr) {
-          if (!subs.has(c)) subs.set(c, { map: new Map(), fns: new Set() });
-          subs.get(c).fns.add(fn); live(); load(c, onErr);
+          if (!subs.has(c)) {
+            const m = readCache(c), s = { map: m || new Map(), fns: new Set(), cached: !!m };
+            if (m) applyPending(c, s.map);
+            subs.set(c, s);
+          }
+          const s = subs.get(c); s.fns.add(fn);
+          if (s.cached) setTimeout(() => { if (s.fns.has(fn)) try { fn({ docs: [...s.map].map(([id, data]) => ({ id, data })) }) } catch (e) { console.error(e) } }, 0);
+          if (navigator.onLine) { live(); flush().then(() => load(c, onErr)); }
+          else if (!s.cached) onErr && onErr(new Error("offline"));
           return () => subs.get(c)?.fns.delete(fn);
         },
         doc(id) {
           return {
             async set(o) {
-              const row = { col: c, id, data: o, owner: c === "mine" ? me() : null };
-              const { error } = await sb.from("docs").upsert(row);
-              if (error) throw error;
-              const s = subs.get(c); if (s) { s.map.set(id, JSON.parse(JSON.stringify(o))); emit(c); }
+              const data = JSON.parse(JSON.stringify(o));
+              const local = () => { const s = subs.get(c); if (s) { s.map.set(id, data); saveCache(c); emit(c); } };
+              if (navigator.onLine) {
+                let error;
+                try { ({ error } = await sb.from("docs").upsert({ col: c, id, data, owner: c === "mine" ? me() : null })); } catch (e) { error = e; }
+                if (!error) { local(); return; }
+                if (!netErr(error)) throw error;
+              }
+              queue({ col: c, id, data, t: Date.now() }); local();
             },
             async delete() {
-              const { error } = await sb.from("docs").delete().eq("col", c).eq("id", id);
-              if (error) throw error;
-              const s = subs.get(c); if (s) { s.map.delete(id); emit(c); }
+              const local = () => { const s = subs.get(c); if (s) { s.map.delete(id); saveCache(c); emit(c); } };
+              if (navigator.onLine) {
+                let error;
+                try { ({ error } = await sb.from("docs").delete().eq("col", c).eq("id", id)); } catch (e) { error = e; }
+                if (!error) { local(); return; }
+                if (!netErr(error)) throw error;
+              }
+              queue({ col: c, id, del: true, t: Date.now() }); local();
             }
           };
         }
@@ -187,6 +242,8 @@
     }
   };
   const user = { id: async () => me() || null };
+
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 
   window.claude = { use: async n => { await ready; return n === "db" ? db : n === "user" ? user : null; } };
 })();
