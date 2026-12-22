@@ -299,6 +299,30 @@
   };
   const user = { id: async () => me() || null };
 
+  /* Tägliche Sicherung: Wer die App am Tag zuerst öffnet, legt eine Kopie aller gemeinsamen Daten ab (col "backup", id = Datum).
+     Die letzten 30 Tage bleiben erhalten. „Nur ich“-Einträge kommen nicht hinein. */
+  let backedUp = false;
+  async function dailyBackup() {
+    if (backedUp || !session || !navigator.onLine) return; backedUp = true;
+    try {
+      const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const ex = await sb.from("docs").select("id").eq("col", "backup").eq("id", day);
+      if (ex.error || (ex.data && ex.data.length)) return;
+      const rows = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await sb.from("docs").select("col,id,data").in("col", ["recipes", "ingredients", "plan", "items"]).range(from, from + 999);
+        if (error) return; rows.push(...data); if (data.length < 1000) break;
+      }
+      if (!rows.length) return;
+      await sb.from("docs").upsert({ col: "backup", id: day, data: { at: d.toISOString(), by: me(), rows }, owner: null });
+      const old = new Date(d); old.setDate(old.getDate() - 30);
+      const cut = `${old.getFullYear()}-${String(old.getMonth() + 1).padStart(2, "0")}-${String(old.getDate()).padStart(2, "0")}`;
+      await sb.from("docs").delete().eq("col", "backup").lt("id", cut);
+    } catch (e) { backedUp = false; }
+  }
+  ready.then(() => setTimeout(dailyBackup, 8000));
+  addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { backedUp = false; setTimeout(dailyBackup, 8000); } });
+
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 
   window.claude = { use: async n => { await ready; return n === "db" ? db : n === "user" ? user : null; } };
