@@ -146,6 +146,14 @@ dialog.mini p{margin:0;font-size:15px;line-height:1.4;color:var(--mute)}dialog.m
 .pick h4{margin:14px 0 2px;font-size:13px;font-weight:500;color:var(--mute)}.pick h4:first-child{margin-top:4px}
 .pick button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:12px 2px;min-height:0;height:auto}
 .pick button:last-child{border-bottom:0}
+.rnd{margin:8px 0 2px}
+#rndGo{display:flex;align-items:center;gap:8px;width:100%;justify-content:center;min-height:42px;border:1px dashed color-mix(in srgb,var(--acc) 45%,transparent);border-radius:12px;background:none;color:var(--acc);font-size:15px;font-weight:600}
+#rndGo svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7}
+#rndRes{margin-top:8px;padding:12px 14px;border-radius:14px;background:var(--soft)}
+#rndRes .rn{font-weight:600;font-size:17px}#rndRes .pt{margin-top:4px}
+#rndRes .rb{display:flex;gap:8px;margin-top:10px}#rndRes .rb button{flex:1;min-height:40px}
+#rndRes .tag{background:var(--card)}#rndRes .fav{display:inline-block;margin:0 0 0 5px;color:var(--acc);vertical-align:-2px}
+#rndRes .rb .pri{background:var(--acc);color:var(--onacc);border:0}
 .pick .pn{font-size:17px;font-weight:500;line-height:1.3}
 .pick .pt{grid-column:1;line-height:1}
 .pick .ps{grid-column:2;grid-row:1/3;font-size:11px;color:var(--mute);text-align:right;max-width:12em;line-height:1.3;text-wrap:balance}
@@ -309,7 +317,7 @@ body.onlist #vList{padding-bottom:calc(54px + 12px + 40px)}
 <dialog id="dShop"><div class="dlg sel"><button class="x" data-close aria-label="Schließen">×</button><h3 id="shopT"></h3><div id="shopPpl"></div><p class="hint" id="shopH"></p><div id="shopBody"></div><div class="foot"><button class="pri" id="shopGo">Auf die Einkaufsliste</button></div></div></dialog>
 
 <dialog id="dRm" class="mini"><div class="mhead"><p id="rmH"></p><button type="button" class="x" data-close aria-label="Schließen">×</button></div><div class="minib"><button data-close>Behalten</button><button id="rmGo">Von der Liste nehmen</button></div></dialog>
-<dialog id="dPick"><div class="dlg"><button class="x" data-close aria-label="Schließen">×</button><h3 id="pickT"></h3><input class="in" autocomplete="off" id="pickQ" type="search" placeholder="Suchen …" aria-label="Gericht suchen"><div class="pick" id="pickL"></div><div class="foot"><button class="danger" id="pickClear">Tag leeren</button><span class="sp"></span><button data-close>Abbrechen</button></div></div></dialog>
+<dialog id="dPick"><div class="dlg"><button class="x" data-close aria-label="Schließen">×</button><h3 id="pickT"></h3><input class="in" autocomplete="off" id="pickQ" type="search" placeholder="Suchen …" aria-label="Gericht suchen"><div class="rnd"><button type="button" id="rndGo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></svg><span id="rndTxt">Zufälliges Gericht</span></button><div id="rndRes" hidden></div></div><div class="pick" id="pickL"></div><div class="foot"><button class="danger" id="pickClear">Tag leeren</button><span class="sp"></span><button data-close>Abbrechen</button></div></div></dialog>
 
 <dialog id="dView"><div class="dlg"><button class="x" data-close aria-label="Schließen">×</button><div id="viewBody"></div><div class="foot"><button id="viewEdit">Bearbeiten</button><span class="sp"></span><button class="pri" id="viewShop">Auf die Einkaufsliste</button></div></div></dialog>
 
@@ -558,7 +566,7 @@ $("rmGo").onclick=async()=>{rmDone=true;$("dRm").close();const todo=rmTodo,pl=rm
  toast(`Gericht und ${todo.length} Zutaten gelöscht`,async()=>{await put("plan",k,pl);for(const t of todo)await put("items",t.id,t.x)})};
 function onDay(e){if(swMoved){swMoved=false;return}if(e.target.closest(".delb"))return;const o=e.target.closest(".sw.open");if(o){o.classList.remove("open");return}if(document.querySelector("#days .sw.open")){closeSw();return}
  const r=e.target.closest(".day");if(!r)return;const pl=P[r.dataset.d];if(pl&&R[pl.recipe]){openView(pl.recipe,r.dataset.d);if(pl.servings){viewN=pl.servings;drawView()}return}pickDay=r.dataset.d;const d=new Date(pickDay+"T12:00");
- $("pickT").textContent=`${WDL[(d.getDay()+6)%7]}, ${d.getDate()}.${d.getMonth()+1}.`;$("pickQ").value="";$("pickClear").hidden=!P[pickDay];drawPick();$("dPick").showModal()}
+ $("pickT").textContent=`${WDL[(d.getDay()+6)%7]}, ${d.getDate()}.${d.getMonth()+1}.`;$("pickQ").value="";$("pickClear").hidden=!P[pickDay];rndId=null;$("rndRes").hidden=true;$("rndTxt").textContent="Zufälliges Gericht";drawPick();$("dPick").showModal()}
 $("days").addEventListener("click",onDay);$("days").addEventListener("keydown",e=>{if(e.key==="Enter")onDay(e)});
 function drawPick(){const q=$("pickQ").value.trim().toLowerCase();
  const rs=Object.entries(R).filter(([,r])=>!q||r.name.toLowerCase().includes(q)||(r.tags||[]).some(t=>t.toLowerCase().includes(q))).sort((a,b)=>(anyFav(b[1])-anyFav(a[1]))||a[1].name.localeCompare(b[1].name,"de"));
@@ -566,6 +574,18 @@ function drawPick(){const q=$("pickQ").value.trim().toLowerCase();
  const fav=rs.filter(([,r])=>anyFav(r)),rest=rs.filter(([,r])=>!anyFav(r));
  $("pickL").innerHTML=!rs.length?`<div class="empty">${q?"Nichts gefunden.":"Noch keine Rezepte."}</div>`:fav.length&&rest.length?`<h4>Favoriten</h4>${fav.map(one).join("")}<h4>Alle Rezepte</h4>${rest.map(one).join("")}`:rs.map(one).join("")}
 $("pickQ").addEventListener("input",drawPick);
+/* Zufälliges Gericht: beachtet die Suche (z. B. „Pasta“), meidet Gerichte, die eine Woche davor oder danach schon geplant sind */
+let rndId=null;
+function rollRnd(){const q=$("pickQ").value.trim().toLowerCase(),day=new Date(pickDay+"T12:00");
+ let ids=Object.entries(R).filter(([,r])=>!q||r.name.toLowerCase().includes(q)||(r.tags||[]).some(t=>t.toLowerCase().includes(q))).map(([id])=>id);
+ if(!ids.length){$("rndRes").hidden=false;$("rndRes").innerHTML=`<div class="empty">${q?"Nichts zu deiner Suche gefunden.":"Noch keine Rezepte."}</div>`;return}
+ const near=new Set(Object.entries(P).filter(([k])=>Math.abs((new Date(k+"T12:00")-day)/864e5)<=7).map(([,pl])=>pl&&pl.recipe));
+ let pool=ids.filter(id=>!near.has(id)&&id!==rndId);if(!pool.length)pool=ids.filter(id=>id!==rndId);if(!pool.length)pool=ids;
+ rndId=pool[Math.floor(Math.random()*pool.length)];const r=R[rndId];
+ $("rndRes").hidden=false;$("rndTxt").textContent="Nochmal würfeln";
+ $("rndRes").innerHTML=`<div class="rn">${esc(r.name)}${favMarks(r,18)}</div>${(r.tags||[]).length?`<div class="pt">${r.tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>`:""}<div class="rb"><button type="button" class="pri" id="rndTake">Einplanen</button></div>`;
+ $("rndTake").onclick=async()=>{$("dPick").close();await put("plan",pickDay,{recipe:rndId,ts:Date.now()})}}
+$("rndGo").onclick=rollRnd;
 $("pickL").onclick=async e=>{const b=e.target.closest("button");if(!b)return;$("dPick").close();await put("plan",pickDay,{recipe:b.dataset.id,ts:Date.now()})};
 $("pickClear").onclick=async()=>{$("dPick").close();const k=pickDay,pl=P[k];if(await del("plan",k))toast("Gericht gelöscht",()=>put("plan",k,pl))};
 $("weekShop").onclick=()=>{const sel=weekDays().map((d,i)=>{const k=ymd(d),rid=P[k]?.recipe;return R[rid]&&!listed(k)?{rid,n:P[k].servings||R[rid].servings||2,label:WD[i],day:k}:null}).filter(Boolean);openShop(sel,$("wLabel").textContent)};
