@@ -239,6 +239,13 @@ dialog.dayd{max-height:calc(100dvh - 160px);overflow:auto}
 #restL{margin-top:10px}#restL .rr{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:12px 2px;min-height:0;height:auto;color:var(--ink)}
 #restL .rr:first-child{border-top:0}#restL .rr b{font-size:16.5px}
 #restL .use{display:block;color:var(--herb);font-size:14px;margin-top:3px}#restL .miss{display:block;color:var(--mute);font-size:13.5px;margin-top:2px}
+.restai{margin-top:10px}
+#restClaude{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:14px;background:color-mix(in srgb,var(--acc) 10%,transparent);color:var(--acc);font-weight:600;font-size:16px;text-decoration:none}
+#restClaude svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.restai2{display:flex;justify-content:space-between;gap:8px;margin-top:2px}.restai2 button{border:0;background:none;color:var(--mute);font-size:14.5px;min-height:38px;padding:0 4px;white-space:nowrap}
+#restImp{color:var(--acc);font-weight:600}
+#impQ{width:100%;min-height:120px;padding:10px 12px;font:inherit;font-size:15px;resize:vertical}
+#impM{min-height:1.2em;color:var(--acc);font-size:14px;margin-top:6px}#impGo{color:var(--acc)!important;font-weight:600}
 #restL .fav{display:inline-block;margin-left:5px;color:var(--acc);vertical-align:-2px}
 #restL .unk{font-size:13.5px;color:var(--mute);margin:0 0 6px}
 .hero{background:var(--acc);color:var(--onacc);border-radius:22px;padding:18px 20px;display:grid;gap:2px;cursor:pointer;margin-top:6px;box-shadow:0 6px 18px rgb(196 64 42/.25)}
@@ -336,7 +343,14 @@ body.onlist #vList{padding-bottom:calc(54px + 12px + 40px)}
 <dialog id="dRest"><div class="dlg"><button class="x" data-close aria-label="Schließen">×</button><h3>Was ist noch da?</h3>
 <p class="hint" style="margin:0 0 8px">Schreib auf, was weg muss. Mit Komma trennen.</p>
 <textarea class="in" id="restQ" rows="3" placeholder="z. B. 5 Karotten, 3 Tomaten, 1 Brokkoli" autocomplete="off" aria-label="Reste"></textarea>
+<div class="restai" id="restAi" hidden><a id="restClaude" href="https://claude.ai/new" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Mit Claude ein Rezept erfinden</a>
+<div class="restai2"><button type="button" id="restCopy">Anfrage kopieren</button><button type="button" id="restImp">Rezept einfügen</button></div></div>
 <div id="restL"></div></div></dialog>
+<dialog id="dImp" class="mini"><div class="mhead"><p><b>Rezept aus Claude einfügen</b></p><button type="button" class="x" data-close aria-label="Schließen">×</button></div>
+<p class="hint" style="margin:2px 0 8px">Kopiere Claudes ganze Antwort und füge sie hier ein.</p>
+<textarea class="in" id="impQ" rows="5" placeholder="Hier einfügen …" aria-label="Antwort von Claude"></textarea>
+<div class="msg" id="impM" role="status"></div>
+<div class="minib"><button type="button" id="impPaste">Aus Zwischenablage</button><button type="button" id="impGo">Übernehmen</button></div></dialog>
 <dialog id="dCook" class="cookd"><div class="dlg"><button class="x" data-close aria-label="Schließen">×</button><div id="cookBody"></div></div></dialog>
 <dialog id="dDay" class="mini dayd"><div class="mhead"><p id="dayH"></p><button type="button" class="x" data-close aria-label="Schließen">×</button></div><div id="dayL"></div><div class="minib"><button data-close>Abbrechen</button></div></dialog>
 <dialog id="dEdit"><form class="dlg" id="editF"><button type="button" class="x" data-close aria-label="Schließen">×</button><h3 id="editT">Rezept</h3>
@@ -735,7 +749,19 @@ function openRest(){$("restQ").value=localStorage.getItem("kml-rest")||"";drawRe
 function restParse(txt){return txt.split(/[,;\n]+|\s+und\s+/).map(t=>t.trim()).filter(Boolean).map(t=>{const p=parseAmt(t),rest=p.rest||t,ing=ingByName(rest)||"";
  return {txt:t,name:ing?I[ing].name:rest,ing,stem:ingStem(rest),amt:p.amts[0]||null}})}
 function restMatch(l,it){const g=ingOf(it);if(l.ing&&it.ing)return l.ing===it.ing;const n=(g.name||it.name||"").toLowerCase();return l.stem.length>=3&&(n.includes(l.stem)||ingStem(n)===l.stem)}
+function restPrompt(left){
+ const base=[...new Set(Object.values(I).filter(v=>v.group==="base").map(v=>v.name))].sort((a,b)=>a.localeCompare(b,"de"));
+ const stock=[...new Set(Object.values(I).filter(v=>v.group==="stock").map(v=>v.name))].sort((a,b)=>a.localeCompare(b,"de"));
+ return `Ich habe noch diese Reste: ${left.map(l=>l.txt).join(", ")}.
+Erfinde mir bitte ein leckeres Rezept für 2 Personen, das möglichst viele davon verwertet.
+${base.length?`Immer da sind bei uns: ${base.join("; ")}.\n`:""}${stock.length?`Meistens im Vorrat: ${stock.join("; ")}.\n`:""}Beschreib das Rezept kurz und schreib danach Zutaten und Schritte.
+
+Schreib das Rezept am Ende bitte zusätzlich in genau diesem Format, damit ich es in meine Koch-App übernehmen kann:
+KOCHEN-REZEPT
+{"name":"Name","sub":"ein kurzer Satz","servings":2,"tags":["vegan"],"items":[{"name":"Karotten","qty":3,"unit":"Stück"},{"name":"Salz","qty":null,"unit":""}],"steps":["Erster Schritt","Zweiter Schritt"]}
+Einheiten nur: g, ml, Stück, EL, TL, Bund, Handvoll, Prise, Dose, Glas, Packung, Zehe, Zweig. Ohne Menge: qty null und unit "". Tags: Nomen groß, Adjektive klein, „vegan“ nur wenn es vegan ist, kein „vegetarisch“, Gerichte mit Nudeln bekommen „Pasta“.`}
 function drawRest(){const txt=$("restQ").value;localStorage.setItem("kml-rest",txt);const left=restParse(txt);
+ $("restAi").hidden=!left.length;if(left.length)$("restClaude").href="https://claude.ai/new?q="+encodeURIComponent(restPrompt(left));
  if(!left.length){$("restL").innerHTML="";return}
  const res=[];
  for(const [rid,r] of Object.entries(R)){const its=(r.items||[]).filter(it=>(ingOf(it).group||"buy")!=="base");if(!its.length)continue;
@@ -752,6 +778,21 @@ function drawRest(){const txt=$("restQ").value;localStorage.setItem("kml-rest",t
   (res.length?res.slice(0,12).map(x=>`<button type="button" class="rr" data-id="${esc(x.rid)}"><b>${esc(x.r.name)}</b>${favMarks(x.r,16)}<span class="use">Nutzt ${esc(x.used.join(" · "))}</span><span class="miss">${x.miss.length?`Fehlt noch: ${esc(x.miss.slice(0,5).join(" · "))}${x.miss.length>5?" …":""}`:"Sonst brauchst du nur Vorrat und Gewürze."}</span></button>`).join("")
   :`<div class="empty">Dazu passt leider kein Rezept.</div>`)}
 $("restQ").addEventListener("input",()=>{clearTimeout(window.__restT);window.__restT=setTimeout(drawRest,200)});
+$("restCopy").onclick=async()=>{try{await navigator.clipboard.writeText(restPrompt(restParse($("restQ").value)));toast("Anfrage kopiert. In Claude einfügen.")}catch(e){toast("Kopieren hat nicht geklappt.")}};
+$("restImp").onclick=()=>{$("impQ").value="";$("impM").textContent="";$("dImp").showModal()};
+$("impPaste").onclick=async()=>{try{const t=await navigator.clipboard.readText();if(t){$("impQ").value=t;$("impM").textContent=""}}catch(e){$("impM").textContent="Bitte lange ins Feld tippen und „Einfügen“ wählen."}};
+const BASE_RX=/\b(salz|pfeffer|öl|olivenöl|rapsöl|sesamöl|gewürz|paprikapulver|kreuzkümmel|kurkuma|zimt|muskat|chiliflocken|chilipulver|currypulver|brühe|gemüsebrühe|essig|balsamico|sojasauce|zucker|ahornsirup|senf|oregano getrocknet|getrocknet)/i;
+function parseClaude(t){t=String(t).replace(/[“”„]/g,'"');const i=t.indexOf("KOCHEN-REZEPT"),u=i>=0?t.slice(i):t,a=u.indexOf("{"),b=u.lastIndexOf("}");
+ if(a<0||b<a)return null;let o;try{o=JSON.parse(u.slice(a,b+1))}catch(e){return null}
+ if(!o||!o.name||!Array.isArray(o.items))return null;return o}
+$("impGo").onclick=()=>{const o=parseClaude($("impQ").value);if(!o){$("impM").textContent="Ich finde kein Rezept darin. Bitte Claudes ganze Antwort einfügen, inklusive „KOCHEN-REZEPT“.";return}
+ $("dImp").close();$("dRest").close();openEdit(null);
+ $("eTitle").value=String(o.name).trim();$("eSub").value=String(o.sub||"").trim();$("eSrc").value="Claude";$("eServ").value=Math.max(1,+o.servings||2);
+ $("eTags").value=(o.tags||[]).join(", ");drawTagS();$("eSteps").value=(o.steps||[]).map(x=>String(x).trim()).filter(Boolean).join("\n");
+ $("eRows").replaceChildren(...o.items.filter(x=>x&&x.name).map(x=>{const name=String(x.name).trim(),ing=ingByName(name)||"",q=x.qty==null||x.qty===""||isNaN(+x.qty)?null:+x.qty;
+  const sec=ing?I[ing].section:guessSec(name);let unit=String(x.unit||"").trim();if(unit==="kg"&&q!=null){unit="kg"}if(!unit)unit=q==null?"etwas":"Stück";
+  return erow({ing,name,qty:q,unit,_g:BASE_RX.test(name)||sec==="spice"?"base":"buy",_s:sec})}));
+ toast("Bitte kurz prüfen und speichern.")};
 $("restL").onclick=e=>{const b=e.target.closest(".rr");if(!b)return;$("dRest").close();openView(b.dataset.id)};
 function openCook(id,n,k){cookId=id;cookK=k&&P[k]?.recipe===id?k:null;cookN=n||R[id].servings||2;cookDone={};drawCook();$("dCook").showModal();$("dCook").scrollTop=0;
  try{navigator.wakeLock?.request("screen").then(w=>wake=w).catch(()=>{})}catch(e){}}
@@ -777,7 +818,7 @@ $("cookBody").onclick=async e=>{if(e.target.closest("#cookFin")){cookDone={};$("
 
 /* ---------- Rezept bearbeiten ---------- */
 const opt=(arr,v)=>arr.map(a=>{const[k,n]=Array.isArray(a)?a:[a,a];return `<option value="${esc(k)}"${k===v?" selected":""}>${esc(n)}</option>`}).join("");
-function erow(it){const g=it?ingOf(it):{group:"buy",section:"veg"},u=it?.unit||"g";const units=UNITS.includes(u)?UNITS:[...UNITS,u];
+function erow(it){const g=it?(I[it.ing]||{name:it.name,group:it._g||"buy",section:it._s||"misc"}):{group:"buy",section:"veg"},u=it?.unit||"g";const units=UNITS.includes(u)?UNITS:[...UNITS,u];
  const d=document.createElement("div");d.className="er";
  d.innerHTML=`<div class="r1"><input class="in e-n" autocomplete="off" placeholder="Zutat" aria-label="Zutat" enterkeyhint="next" value="${esc(it?(g.name||it.name):"")}"><button type="button" class="rm" aria-label="Zutat entfernen">×</button></div><div class="r2"><input class="in e-q" autocomplete="off" inputmode="decimal" placeholder="Menge" aria-label="Menge" value="${it&&it.qty!=null?esc(String(it.qty).replace(".",",")):""}"><select class="in e-u" aria-label="Einheit">${opt(units,u)}</select><select class="in e-g" aria-label="Gruppe">${opt(GRP.map(x=>[x[0],x[1]]),g.group||"buy")}</select><select class="in e-s" aria-label="Ladenbereich">${opt(SEC,g.section||"misc")}</select></div>`;
  d.querySelector(".rm").onclick=()=>d.remove();
