@@ -5,6 +5,7 @@
   const SB_URL = "https://fjzoyzumgehtswkurcbv.supabase.co";
   const SB_KEY = "sb_publishable_tiW6EwizKAzpAIBy8EcBEw_LgXXYbV5"; // öffentlicher Schlüssel, Zugriff regelt die Datenbank
   const isRecovery = /type=recovery/.test(location.hash); // Link aus der „Passwort vergessen“-Mail
+  const recTok = (() => { if (!isRecovery) return null; const h = new URLSearchParams(location.hash.slice(1)); const a = h.get("access_token"), r = h.get("refresh_token"); return a && r ? { access_token: a, refresh_token: r } : null; })();
   const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "kml-auth" } });
   window.__sb = sb;
 
@@ -23,6 +24,7 @@
   #auth button{height:50px;border-radius:14px;border:0;font:inherit;font-size:17px;font-weight:600}
   #auth .pri{background:var(--acc,#c4402a);color:#fff}
   #auth .sec{background:none;color:var(--mute,#8f8379);font-weight:500}
+  #pwX{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:12px;width:40px;height:40px;border:0;background:none;font-size:28px;line-height:1;color:var(--mute,#8f8379);padding:0}
   #auth .msg{min-height:1.4em;color:var(--acc,#c4402a)}
   #gear{position:fixed;top:calc(env(safe-area-inset-top) + 10px);right:12px;z-index:6;width:34px;height:34px;border:0;border-radius:17px;background:none;color:var(--mute,#8f8379);display:grid;place-items:center;padding:0;min-height:0}
   #gear svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -42,6 +44,7 @@
     <button type="button" class="sec" id="authForgot">Passwort vergessen?</button>
     <button type="button" class="sec" id="authNew">Noch kein Konto? Konto anlegen</button>
   </form>
+  <button type="button" id="pwX" aria-label="Schließen" hidden>×</button>
   <form id="pwF" novalidate hidden>
     <h1>Neues Passwort</h1>
     <p>Lege ein neues Passwort fest (mind. 6 Zeichen).</p>
@@ -70,6 +73,7 @@
     if (/rate limit|security purposes/i.test(m)) return "Zu viele Versuche. Bitte etwas warten und es dann noch einmal probieren.";
     if (/different from the old|same password/i.test(m)) return "Bitte ein anderes Passwort als das bisherige wählen.";
     if (/fetch|network/i.test(m)) return "Keine Verbindung. Bist du online?";
+    if (/session missing|expired|invalid.*(token|link)/i.test(m)) return "Der Link aus der E-Mail ist abgelaufen oder wurde schon benutzt. Bitte in der App noch einmal auf „Passwort vergessen?“ tippen und den neuen Link gleich öffnen.";
     return "Das hat nicht geklappt: " + m;
   };
 
@@ -79,6 +83,7 @@
   }
   function mountAuth() {
     document.body.append(box);
+    $a("pwX").onclick = () => { $a("pwX").hidden = true; $a("pwF").hidden = true; $a("authF").hidden = false; box.hidden = true; };
     $a("authForgot").onclick = async () => {
       const email = $a("authE").value.trim();
       if (!email) { say("Bitte zuerst oben deine E-Mail eintragen, dann noch einmal auf „Passwort vergessen?“ tippen."); $a("authE").focus(); return; }
@@ -93,10 +98,12 @@
     $a("pwF").onsubmit = async e => {
       e.preventDefault();
       const pw = $a("pwW").value, m = t => ($a("pwM").textContent = t);
-      if ($a("pwF").dataset.done) { $a("pwF").hidden = true; $a("authF").hidden = false; recovering = false; if (session) onSession(session); else setMode("in"); return; }
+      if ($a("pwF").dataset.done) { $a("pwX").hidden = true; $a("pwF").hidden = true; $a("authF").hidden = false; recovering = false; if (session) onSession(session); else setMode("in"); return; }
       if (pw.length < 6) { m("Das Passwort braucht mindestens 6 Zeichen."); return; }
       $a("pwGo").disabled = true; m("");
       try {
+        let cur = null; try { cur = (await sb.auth.getSession()).data.session; } catch (e) {}
+        if (!cur && recTok) { const r = await sb.auth.setSession(recTok); if (r.error) throw r.error; }
         const { error } = await sb.auth.updateUser({ password: pw });
         if (error) throw error;
         $a("pwF").dataset.done = "1"; $a("pwW").hidden = true; $a("pwGo").textContent = "Weiter";
@@ -134,10 +141,15 @@
     d.id = "dSet"; d.className = "mini";
     d.innerHTML = `<div class="mhead"><p><b>Einstellungen</b></p><button type="button" class="x" data-close aria-label="Schließen">×</button></div>
       <div class="who" id="setWho"></div>
-      <div class="minib"><button type="button" id="setOut">Abmelden</button></div>`;
+      <div class="minib"><button type="button" id="setPw">Passwort ändern</button><button type="button" id="setOut">Abmelden</button></div>`;
     document.body.append(g, d);
     g.onclick = () => { $a("setWho").textContent = "Angemeldet als " + (session?.user?.email || ""); d.showModal(); };
     d.addEventListener("click", e => { if (e.target.closest("[data-close]") || e.target === d) d.close(); });
+    $a("setPw").onclick = () => {
+      d.close(); const f = $a("pwF"); delete f.dataset.done; $a("pwW").hidden = false; $a("pwW").value = ""; $a("pwM").textContent = "";
+      $a("pwGo").textContent = "Passwort speichern"; f.querySelector("p").textContent = "Lege ein neues Passwort fest (mind. 6 Zeichen).";
+      showPwForm(); $a("pwX").hidden = false;
+    };
     $a("setOut").onclick = async () => { d.close(); try { await flush(); } catch (e) {} Object.keys(localStorage).filter(k => k.startsWith("kml-cache:") || k.startsWith("kml-outbox:")).forEach(k => localStorage.removeItem(k)); await sb.auth.signOut(); location.reload(); };
   }
 
