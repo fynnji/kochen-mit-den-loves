@@ -4,6 +4,7 @@
 (() => {
   const SB_URL = "https://fjzoyzumgehtswkurcbv.supabase.co";
   const SB_KEY = "sb_publishable_tiW6EwizKAzpAIBy8EcBEw_LgXXYbV5"; // öffentlicher Schlüssel, Zugriff regelt die Datenbank
+  const isRecovery = /type=recovery/.test(location.hash); // Link aus der „Passwort vergessen“-Mail
   const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "kml-auth" } });
   window.__sb = sb;
 
@@ -14,7 +15,7 @@
   /* ---------- Anmeldung ---------- */
   const css = `
   #auth{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#faf7f2)}
-  #auth[hidden]{display:none}
+  #auth[hidden],#auth form[hidden],#auth [hidden]{display:none}
   #auth form{width:min(360px,100%);display:grid;gap:12px}
   #auth h1{font:700 30px/1.1 ui-serif,"New York",Georgia,serif;margin:0 0 4px;color:var(--ink,#1b1a17)}
   #auth p{margin:0;color:var(--mute,#8f8379);font-size:15px;line-height:1.4}
@@ -38,7 +39,15 @@
     <input id="authW" type="password" autocomplete="current-password" placeholder="Passwort" required minlength="6">
     <div class="msg" id="authM" role="status"></div>
     <button class="pri" id="authGo">Anmelden</button>
+    <button type="button" class="sec" id="authForgot">Passwort vergessen?</button>
     <button type="button" class="sec" id="authNew">Noch kein Konto? Konto anlegen</button>
+  </form>
+  <form id="pwF" novalidate hidden>
+    <h1>Neues Passwort</h1>
+    <p>Lege ein neues Passwort fest (mind. 6 Zeichen).</p>
+    <input id="pwW" type="password" autocomplete="new-password" placeholder="Neues Passwort" required minlength="6">
+    <div class="msg" id="pwM" role="status"></div>
+    <button class="pri" id="pwGo">Passwort speichern</button>
   </form>`;
   let mode = "in";
   const $a = id => document.getElementById(id);
@@ -49,6 +58,7 @@
     $a("authNew").textContent = m === "in" ? "Noch kein Konto? Konto anlegen" : "Ich habe schon ein Konto";
     $a("authW").autocomplete = m === "in" ? "current-password" : "new-password";
     $a("authP").textContent = m === "in" ? "Bitte melde dich an." : "Lege dein Konto mit E-Mail und einem Passwort an (mind. 6 Zeichen).";
+    $a("authForgot").hidden = m !== "in";
     say("");
   };
   const de = e => {
@@ -57,13 +67,44 @@
     if (/not confirmed/i.test(m)) return "Bitte zuerst den Bestätigungslink in deiner E-Mail antippen.";
     if (/already registered/i.test(m)) return "Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.";
     if (/Password should/i.test(m)) return "Das Passwort braucht mindestens 6 Zeichen.";
-    if (/rate limit/i.test(m)) return "Zu viele Versuche. Bitte kurz warten.";
+    if (/rate limit|security purposes/i.test(m)) return "Zu viele Versuche. Bitte etwas warten und es dann noch einmal probieren.";
+    if (/different from the old|same password/i.test(m)) return "Bitte ein anderes Passwort als das bisherige wählen.";
     if (/fetch|network/i.test(m)) return "Keine Verbindung. Bist du online?";
     return "Das hat nicht geklappt: " + m;
   };
 
+  function showPwForm() {
+    box.hidden = false; $a("authF").hidden = true; $a("pwF").hidden = false;
+    setTimeout(() => $a("pwW").focus(), 50);
+  }
   function mountAuth() {
     document.body.append(box);
+    $a("authForgot").onclick = async () => {
+      const email = $a("authE").value.trim();
+      if (!email) { say("Bitte zuerst oben deine E-Mail eintragen, dann noch einmal auf „Passwort vergessen?“ tippen."); $a("authE").focus(); return; }
+      $a("authForgot").disabled = true; say("");
+      try {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split("#")[0] });
+        if (error) throw error;
+        say("Wir haben dir eine E-Mail geschickt. Tippe auf den Link darin und lege ein neues Passwort fest. Danach meldest du dich hier mit dem neuen Passwort an.");
+      } catch (err) { say(de(err)); }
+      finally { $a("authForgot").disabled = false; }
+    };
+    $a("pwF").onsubmit = async e => {
+      e.preventDefault();
+      const pw = $a("pwW").value, m = t => ($a("pwM").textContent = t);
+      if ($a("pwF").dataset.done) { $a("pwF").hidden = true; $a("authF").hidden = false; recovering = false; if (session) onSession(session); else setMode("in"); return; }
+      if (pw.length < 6) { m("Das Passwort braucht mindestens 6 Zeichen."); return; }
+      $a("pwGo").disabled = true; m("");
+      try {
+        const { error } = await sb.auth.updateUser({ password: pw });
+        if (error) throw error;
+        $a("pwF").dataset.done = "1"; $a("pwW").hidden = true; $a("pwGo").textContent = "Weiter";
+        $a("pwF").querySelector("p").textContent = "";
+        m(navigator.standalone === true ? "Neues Passwort gespeichert." : "Neues Passwort gespeichert. Wenn du die App über das Symbol auf dem Home-Bildschirm nutzt, melde dich dort jetzt mit dem neuen Passwort an.");
+      } catch (err) { m(de(err)); }
+      finally { $a("pwGo").disabled = false; }
+    };
     $a("authNew").onclick = () => setMode(mode === "in" ? "up" : "in");
     $a("authF").onsubmit = async e => {
       e.preventDefault();
@@ -100,8 +141,10 @@
     $a("setOut").onclick = async () => { d.close(); try { await flush(); } catch (e) {} Object.keys(localStorage).filter(k => k.startsWith("kml-cache:") || k.startsWith("kml-outbox:")).forEach(k => localStorage.removeItem(k)); await sb.auth.signOut(); location.reload(); };
   }
 
+  let recovering = isRecovery;
   async function onSession(s) {
     session = s;
+    if (recovering && s) { showPwForm(); return; }
     if (!s) { box.hidden = false; $a("gear") && ($a("gear").hidden = true); return; }
     // nur freigeschaltete Konten (Tabelle members) sehen die Daten
     let data = null, error = true;
@@ -126,7 +169,8 @@
     if (!s) { const st = storedSession(); if (st) { try { const r = await fetch(SB_URL + "/auth/v1/health", { method: "HEAD" }); void r; } catch (e) { s = st; } } }
     await onSession(s);
     sb.auth.onAuthStateChange((ev, s) => {
-      if (ev === "SIGNED_IN" && !session) onSession(s);
+      if (ev === "PASSWORD_RECOVERY") { recovering = true; session = s; showPwForm(); }
+      else if (ev === "SIGNED_IN" && !session) onSession(s);
       else if (ev === "SIGNED_OUT") { session = null; box.hidden = false; }
       else if (s) session = s;
     });
