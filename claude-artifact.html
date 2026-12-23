@@ -9,7 +9,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#111312);--ink:light-dark(#1b1a17,#ecebe6);--mute:light-dark(#6b6a64,#9d9c95);--line:light-dark(#e7e5df,#2a2c2a);--soft:light-dark(#f5f4f0,#1a1c1b);--card:light-dark(#fff,#161817);--acc:light-dark(#c4402a,#ff7d62);--onacc:light-dark(#fff,#1a0d09);--herb:light-dark(#3e7a3a,#86c47f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow-x:clip}
 #sc{position:fixed;top:0;left:0;right:0;bottom:calc(65px + max(38px,calc(env(safe-area-inset-bottom) + 14px)));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 main{max-width:640px;margin:0 auto;padding:0 16px 16px}
@@ -514,6 +514,14 @@ function perRest(x){const rest=(x.amts||[]).map(y=>({...y}));
 function perHTML(x){const per=x.per||[];if(!per.length)return (x.from||[]).length?`<p class="hint">Für: ${esc(x.from.join(", "))}</p>`:"";
  const rest=perRest(x);
  return `<div class="perl">${per.map(p=>`<div><span>${esc(p.name)}${p.label?` <i>${esc(p.label)}</i>`:""}</span><b>${esc(fmtAs(p.amts))||"etwas"}</b></div>`).join("")}${rest.length?`<div><span>Selbst eingetragen</span><b>${esc(fmtAs(rest))||"etwas"}</b></div>`:""}</div>`}
+/* Wer auf dem Eingabefeld (oder der unteren Leiste) zu wischen beginnt, scrollt die Liste weich mit, statt dass die ganze Seite kurz hängt */
+(()=>{const sc=$("sc");let y0=null,last=0,lt=0,v=0,moving=false,raf=0;
+ const start=e=>{cancelAnimationFrame(raf);y0=e.touches[0].clientY;last=y0;lt=performance.now();v=0;moving=false};
+ const move=e=>{if(y0==null)return;const y=e.touches[0].clientY;if(!moving&&Math.abs(y-y0)<6)return;moving=true;e.preventDefault();
+  const now=performance.now(),dy=y-last;sc.scrollTop-=dy;v=dy/Math.max(1,now-lt);last=y;lt=now};
+ const end=()=>{if(y0==null)return;y0=null;if(!moving)return;let vel=v*16;
+  const step=()=>{if(Math.abs(vel)<.5)return;sc.scrollTop-=vel;vel*=.94;raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)};
+ for(const el of [$("addF"),$("nav")]){el.addEventListener("touchstart",start,{passive:true});el.addEventListener("touchmove",move,{passive:false});el.addEventListener("touchend",end);el.addEventListener("touchcancel",end)}})();
 $("addMine").onclick=()=>{const b=$("addMine");b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")==="true"?"false":"true");$("addTxt").focus()};
 /* Haken „Fertig“ über der iPhone-Tastatur (oder Tipp daneben): Eingetipptes trotzdem eintragen */
 $("addTxt").addEventListener("blur",()=>{if($("addTxt").value.trim())$("addF").requestSubmit()});
