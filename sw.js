@@ -1,6 +1,6 @@
 /* Kochen mit den Loves – speichert die App auf dem Gerät, damit sie auch im Flugmodus startet.
    Mit Netz wird immer die neueste Version geladen; ohne Netz die zuletzt gespeicherte. */
-const CACHE = "kml-app-v2";
+const CACHE = "kml-app-v3";
 const FILES = ["./", "index.html", "shim.js", "supabase.js", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
