@@ -9,7 +9,7 @@ R('<meta name="viewport" content="width=device-width,initial-scale=1">',
   '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
   '<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n'
   '<meta name="apple-mobile-web-app-title" content="Kochen">\n<meta name="apple-mobile-web-app-status-bar-style" content="default">\n'
-  '<meta name="theme-color" content="#faf7f2">\n<link rel="manifest" href="manifest.webmanifest?v=2">\n<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">\n<link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png?v=2">\n<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2">')
+  '<meta name="theme-color" content="#faf7f2">\n<link rel="manifest" href="manifest.webmanifest?v=3">\n<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=3">\n<link rel="apple-touch-icon-precomposed" sizes="180x180" href="apple-touch-icon.png?v=3">\n<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=3">')
 s=re.sub(r'<meta name="claude:[^>]*>\n?','',s)
 R('<script>\n','<script src="supabase.js"></script>\n<script src="shim.js"></script>\n<script>\n')
 R('Die Daten laden gerade nicht. Bist du bei claude.ai angemeldet und wurde dir die Seite freigegeben?','Die Daten laden gerade nicht. Bist du online?')
