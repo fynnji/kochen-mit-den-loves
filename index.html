@@ -405,7 +405,7 @@ function addAmt(list,q,u){
 }
 const MEAS=["g","kg","ml","l","Stück","EL","TL"];
 const fmtA=a=>a.q==null?(MEAS.includes(a.u)?"":a.u||""):a.u==="g"&&a.q>=1000?num(a.q/1000)+" kg":a.u==="ml"&&a.q>=1000?num(a.q/1000)+" l":(num(a.q)+(a.u?" "+(a.q>1&&PLU[a.u]||a.u):""));
-const PLU={Scheibe:"Scheiben",Zweig:"Zweige",Zehe:"Zehen",Dose:"Dosen",Packung:"Packungen",Prise:"Prisen",Glas:"Gläser"};
+const PLU={Scheibe:"Scheiben",Stange:"Stangen",Zweig:"Zweige",Zehe:"Zehen",Dose:"Dosen",Packung:"Packungen",Prise:"Prisen",Glas:"Gläser"};
 const fmtAs=as=>{const s=(as||[]).filter(a=>a.q!=null).map(fmtA);if(!s.length&&(as||[]).length)return (as||[]).map(a=>a.u).filter(u=>u&&u!=="etwas"&&!MEAS.includes(u)).join(" + ");return s.join(" + ")};
 function parseAmt(s){ // "2 l Milch" -> {q,u,rest}
  const m=String(s).trim().match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|stück|stk|el|tl|bund|dose|glas|packung|pck|x)?\.?\s+(.+)$/i);
