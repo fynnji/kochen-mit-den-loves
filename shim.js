@@ -173,8 +173,36 @@
   // ohne Netz: die zuletzt gespeicherte Anmeldung weiterverwenden
   const storedSession = () => { try { const j = JSON.parse(localStorage.getItem("kml-auth") || "null"); return j && j.user && j.user.email ? j : null; } catch (e) { return null; } };
 
+  // Freigabe im Hintergrund prüfen (blockiert den Start nicht)
+  async function memberCheck() {
+    if (!navigator.onLine) return;
+    let data = null, error = true;
+    try { ({ data, error } = await sb.from("members").select("email").limit(1)); } catch (e) { error = e; }
+    if (!error && (!data || !data.length)) { await sb.auth.signOut(); location.reload(); }
+  }
+  // neue App-Version: beim nächsten Öffnen (zurück aus dem Hintergrund) still neu laden
+  let upd = false;
+  navigator.serviceWorker?.addEventListener("message", e => { if (e.data && e.data.kml === "update") upd = true; });
+  addEventListener("visibilitychange", () => { if (upd && document.visibilityState === "visible") location.reload(); });
+
   addEventListener("DOMContentLoaded", async () => {
     mountAuth(); mountGear();
+    // Schnellstart: mit gespeicherter Anmeldung sofort loslegen, Rest im Hintergrund
+    const st0 = storedSession();
+    if (st0 && !recovering) {
+      session = st0; box.hidden = true; $a("gear").hidden = false; readyRes();
+      let s = null;
+      try { const { data } = await sb.auth.getSession(); s = data.session; } catch (e) {}
+      if (s) { session = s; memberCheck(); }
+      else if (navigator.onLine) { try { await fetch(SB_URL + "/auth/v1/health", { method: "HEAD" }); box.hidden = false; setMode("in"); $a("gear").hidden = true; session = null; } catch (e) {} }
+      sb.auth.onAuthStateChange((ev, s) => {
+        if (ev === "PASSWORD_RECOVERY") { recovering = true; session = s; showPwForm(); }
+        else if (ev === "SIGNED_IN" && !session) { session = s; box.hidden = true; location.reload(); }
+        else if (ev === "SIGNED_OUT") { session = null; box.hidden = false; }
+        else if (s) session = s;
+      });
+      return;
+    }
     let s = null;
     try { const { data } = await sb.auth.getSession(); s = data.session; } catch (e) {}
     if (!s && !navigator.onLine) s = storedSession();
