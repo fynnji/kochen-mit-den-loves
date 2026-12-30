@@ -310,7 +310,7 @@
       if (ex.error || (ex.data && ex.data.length)) return;
       const rows = [];
       for (let from = 0; ; from += 1000) {
-        const { data, error } = await sb.from("docs").select("col,id,data").in("col", ["recipes", "ingredients", "plan", "items"]).range(from, from + 999);
+        const { data, error } = await sb.from("docs").select("col,id,data").in("col", ["recipes", "ingredients", "plan", "items", "sections"]).range(from, from + 999);
         if (error) return; rows.push(...data); if (data.length < 1000) break;
       }
       if (!rows.length) return;

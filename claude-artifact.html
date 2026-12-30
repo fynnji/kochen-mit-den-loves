@@ -350,14 +350,23 @@ body.onlist #vList{padding-bottom:calc(54px + 12px + 40px)}
 <div class="foot"><button type="button" class="danger" id="iDel">Löschen</button><span class="sp"></span><button class="pri">Speichern</button></div>
 </form></dialog>
 
+<dialog id="dSec"><form class="dlg" id="secF"><button type="button" class="x" data-close aria-label="Schließen">×</button><h3>Neue Kategorie</h3>
+<label>Name<input class="in" autocomplete="off" id="sName" required maxlength="30" placeholder="z. B. Baumarkt"></label>
+<label>Symbol <small>(optional)</small><input class="in" autocomplete="off" id="sEmo" maxlength="4"></label>
+<div class="foot"><span class="sp"></span><button type="button" data-close>Abbrechen</button><button class="pri">Anlegen</button></div>
+</form></dialog>
+
 <dialog id="dAsk"><div class="dlg"><button type="button" class="x" data-close aria-label="Schließen">×</button><h3 id="askT"></h3><p class="hint" id="askH"></p><div class="foot"><button data-close>Abbrechen</button><button class="pri" id="askOk">Löschen</button></div></div></dialog>
 
 <div class="toast" id="toast" role="status"><span id="tMsg"></span><button id="tUndo">Rückgängig</button></div>
 
 <script>
 {
-const SEC=[["veg","Obst & Gemüse"],["bread","Brot & Backwaren"],["cool","Kühlregal"],["frozen","Tiefkühl"],["dry","Trockenware"],["snack","Snacks"],["tins","Konserven & Gläser"],["spice","Gewürze & Öle"],["drinks","Getränke"],["alc","Alkohol"],["drug","Drogerie"],["pharm","Apotheke"],["home","Haushalt"],["misc","Sonstiges"]];
-const SECN=Object.fromEntries(SEC);
+const SEC0=[["veg","Obst & Gemüse"],["bread","Brot & Backwaren"],["cool","Kühlregal"],["frozen","Tiefkühl"],["dry","Trockenware"],["snack","Snacks"],["tins","Konserven & Gläser"],["spice","Gewürze & Öle"],["drinks","Getränke"],["alc","Alkohol"],["drug","Drogerie"],["pharm","Apotheke"],["home","Haushalt"],["misc","Sonstiges"]];
+let SEC=SEC0,SECN=Object.fromEntries(SEC0),CS={};
+const secEmo=n=>/baumarkt|werkzeug|baustoff/i.test(n)?"🔨":/garten|pflanz|blume/i.test(n)?"🪴":/tier|hund|katze/i.test(n)?"🐾":/baby|kind/i.test(n)?"🍼":/büro|buero|schreib/i.test(n)?"✏️":/elektr|technik/i.test(n)?"🔌":"🏷️";
+function fillSec(){const e=$("iSec"),v=e.value;e.innerHTML=SEC.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join("")+`<option value="__new">＋ Neue Kategorie …</option>`;if(v&&v!=="__new"&&SECN[v])e.value=v}
+function setSec(){const cus=Object.entries(CS).filter(([,c])=>c&&c.name).sort((a,b)=>a[1].name.localeCompare(b[1].name,"de"));SEC=[...SEC0.slice(0,-1),...cus.map(([k,c])=>[k,c.name]),SEC0[SEC0.length-1]];SECN=Object.fromEntries(SEC);for(const [k,c] of cus)PIKSEC[k]=c.emoji||secEmo(c.name);fillSec()}
 const GRP=[["buy","Kaufen","angehakt"],["stock","Vorrat","kurz nachschauen"],["base","Immer da","nur bei Bedarf antippen"]];
 const EMPTY={buy:"Nichts zu kaufen.",stock:"Nichts aus dem Vorrat nötig.",base:"Keine Basics nötig."};
 const heart=(on,sz)=>`<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="${on?"currentColor":"none"}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.5s-7.6-4.6-9.4-9.4C1.3 7.6 3.6 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.4 0 5.7 3.1 4.4 6.6-1.8 4.8-9.4 9.4-9.4 9.4z"/></svg>`;
@@ -536,7 +545,16 @@ const smooth=()=>matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"s
 $("doneTog").addEventListener("click",()=>{doneOpen=!doneOpen;renderList();if(doneOpen)requestAnimationFrame(()=>sc.scrollBy({top:Math.min(260,$("doneList").offsetHeight),behavior:smooth()}))});
 $("clearDone").onclick=async()=>{const gone=Object.entries(IT()).filter(([,x])=>x.done);for(const [id] of gone)await delIt(id);
  toast(`${gone.length} gelöscht`,async()=>{for(const [id,x] of gone)await putIt(id,x)})};
-$("iSec").innerHTML=SEC.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join("");
+fillSec();
+let secPrev="misc";
+$("iSec").addEventListener("focus",()=>{if($("iSec").value!=="__new")secPrev=$("iSec").value});
+$("iSec").addEventListener("change",()=>{const e=$("iSec");if(e.value!=="__new"){secPrev=e.value;return}$("sName").value="";$("sEmo").value="";$("sEmo").placeholder="🏷️";$("dSec").showModal();setTimeout(()=>$("sName").focus(),50)});
+$("sName").addEventListener("input",()=>{$("sEmo").placeholder=secEmo($("sName").value)});
+$("dSec").addEventListener("close",()=>{if($("iSec").value==="__new")$("iSec").value=secPrev});
+$("secF").onsubmit=async e=>{e.preventDefault();const n=$("sName").value.trim().replace(/\s+/g," ");if(!n)return;
+ const ex=SEC.find(([,x])=>x.toLowerCase()===n.toLowerCase());let id;
+ if(ex)id=ex[0];else{id="c-"+slug(n);const o={name:n,emoji:$("sEmo").value.trim()||secEmo(n),ts:Date.now()};CS={...CS,[id]:o};setSec();if(!await put("sections",id,o))return}
+ secPrev=id;$("iSec").value=id;$("dSec").close();toast(ex?`„${ex[1]}“ gibt es schon`:`Kategorie „${n}“ angelegt`)};
 function openItem(id){itemId=id;const x=getIt(id);$("iMine").checked=isM(id);$("iMineL").hidden=!myCol||(x.from||[]).length>0;$("iTxt").value=x.name;$("iAmt").value=fmtAs(x.amts);$("iSec").value=SECN[x.section]?x.section:"misc";
  $("iFrom").innerHTML=perHTML(x);$("dItem").showModal()}
 $("itemF").onsubmit=async e=>{e.preventDefault();const x=getIt(itemId);if(!x)return $("dItem").close();
@@ -816,6 +834,7 @@ const docs=s=>Object.fromEntries((s?.docs||[]).map(d=>[d.id,typeof d.data==="fun
  const sink={recipes:v=>R=v,ingredients:v=>I=v,plan:v=>P=v,items:v=>L=v};
  (async()=>{try{const u=await claude.use("user"),id=u&&await u.id();if(!id)return;myCol="data/users/"+id;$("addMine").hidden=false;
   db.collection(myCol).onSnapshot(s=>{M=docs(s);if(!$("nav").hidden&&view==="list")renderList()},()=>{})}catch(e){}})();
+ db.collection("sections").onSnapshot(s=>{CS=docs(s);setSec();if(!$("nav").hidden)render()},()=>{});
  for(const c of need)db.collection(c).onSnapshot(s=>{sink[c](docs(s));got.add(c);ready()},()=>{$("status").hidden=false;$("status").textContent="Fehler beim Laden. Bitte die Seite neu öffnen."});
 })();
 }
