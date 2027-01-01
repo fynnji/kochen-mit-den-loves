@@ -28,6 +28,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .in{color:var(--ink);height:46px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg);width:100%;font-size:16px}
 select.in{padding:0 8px}
 .hint{font-size:14px;color:var(--mute);margin:4px 0 0}
+.wishb{display:flex;align-items:center;gap:8px;width:100%;margin:4px 0 12px;padding:10px 14px;border:1px dashed var(--line);border-radius:14px;background:none;color:var(--mute);font:inherit;font-size:15px;text-align:left}
+.wishn{margin-left:auto;background:var(--acc);color:var(--onacc);border-radius:10px;padding:1px 8px;font-size:13px}
+.wthumbs{display:flex;flex-wrap:wrap;gap:6px}.wthumbs:empty{display:none}.wthumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+#wNote{font:inherit;resize:vertical}#wList:empty{display:none}#wList{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}#wList h4{margin:0 0 6px;font-size:14px;color:var(--mute);font-weight:500}
+.wi{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:14px}.wi span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wi button{border:0;background:none;color:var(--mute);font-size:20px;padding:0 6px;min-height:0}
 .empty{color:var(--mute);text-align:center;padding:36px 10px}
 .note{background:var(--soft);border-radius:14px;padding:16px;margin-top:20px}
 
@@ -303,6 +308,7 @@ body.onlist #vList{padding-bottom:calc(54px + 12px + 40px)}
 <div class="eye" id="eyeRec"></div><h1>Rezepte</h1>
 <input class="in search" autocomplete="off" id="q" type="search" placeholder="Rezept oder Zutat suchen …" aria-label="Rezepte suchen">
 <div class="chips" id="tags"></div>
+<button type="button" class="wishb" id="wishBtn"><span aria-hidden="true">📥</span><span>Rezeptwunsch ablegen</span><span class="wishn" id="wishN" hidden></span></button>
 <div id="recs"></div>
 
 </section>
@@ -354,6 +360,16 @@ body.onlist #vList{padding-bottom:calc(54px + 12px + 40px)}
 <label>Name<input class="in" autocomplete="off" id="sName" required maxlength="30" placeholder="z. B. Baumarkt"></label>
 <label>Symbol <small>(optional)</small><input class="in" autocomplete="off" id="sEmo" maxlength="4"></label>
 <div class="foot"><span class="sp"></span><button type="button" data-close>Abbrechen</button><button class="pri">Anlegen</button></div>
+</form></dialog>
+
+<dialog id="dWish"><form class="dlg" id="wishF"><button type="button" class="x" data-close aria-label="Schließen">×</button><h3>Rezeptwunsch</h3>
+<p class="hint">Link oder Fotos hier ablegen. Claude schaut einmal pro Woche nach und legt die Rezepte an.</p>
+<label>Link<input class="in" autocomplete="off" id="wUrl" type="url" inputmode="url" placeholder="https://…"></label>
+<label>Fotos<input class="in" id="wImg" type="file" accept="image/*" multiple></label>
+<div class="wthumbs" id="wThumbs"></div>
+<label>Notiz <small>(optional)</small><textarea class="in" id="wNote" rows="2" maxlength="300" placeholder="z. B. nur die Soße von S. 45"></textarea></label>
+<div class="foot"><span class="sp"></span><button type="button" data-close>Abbrechen</button><button class="pri" id="wSave">Ablegen</button></div>
+<div id="wList"></div>
 </form></dialog>
 
 <dialog id="dAsk"><div class="dlg"><button type="button" class="x" data-close aria-label="Schließen">×</button><h3 id="askT"></h3><p class="hint" id="askH"></p><div class="foot"><button data-close>Abbrechen</button><button class="pri" id="askOk">Löschen</button></div></div></dialog>
@@ -694,6 +710,23 @@ $("recs").innerHTML=rs.map(([id,r])=>`<div class="rc" tabindex="0" data-id="${es
   ||`<div class="empty">${Object.keys(R).length?"Nichts gefunden.":"Noch keine Rezepte. Leg eins an oder schick Claude ein Foto aus dem Kochbuch."}</div>`;
 }
 $("q").addEventListener("input",renderRecs);
+/* ---------- Rezeptwünsche: Link/Fotos ablegen, Claude legt sie wöchentlich an ---------- */
+let W={},wImgs=[];
+const whoN=e=>/^eva/i.test(e||"")?"Eva":/^fynn/i.test(e||"")?"Fynn":"";
+function drawWish(){const ws=Object.entries(W).sort((a,b)=>(a[1].ts||0)-(b[1].ts||0)),n=ws.length;
+ $("wishN").hidden=!n;$("wishN").textContent=n;
+ $("wList").innerHTML=n?`<h4>Wartet auf Claude (${n})</h4>`+ws.map(([id,w])=>{const t=w.url?w.url.replace(/^https?:\/\/(www\.)?/,""):w.imgs?`${w.imgs} Foto${w.imgs>1?"s":""}`:"";return `<div class="wi"><span>${esc([t,w.note].filter(Boolean).join(" · "))}${whoN(w.by)?` <small>· ${whoN(w.by)}</small>`:""}</span><button type="button" data-wdel="${esc(id)}" aria-label="Wunsch löschen">×</button></div>`}).join(""):""}
+function shrink(f){return new Promise(res=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const m=1600,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",0.72))};im.onerror=()=>{URL.revokeObjectURL(u);res(null)};im.src=u})}
+$("wishBtn").onclick=()=>{$("wUrl").value="";$("wNote").value="";$("wImg").value="";wImgs=[];$("wThumbs").innerHTML="";drawWish();$("dWish").showModal()};
+$("wImg").onchange=async()=>{const fs=[...$("wImg").files].slice(0,6-wImgs.length);for(const f of fs){const d=await shrink(f);if(d)wImgs.push(d)}$("wImg").value="";$("wThumbs").innerHTML=wImgs.map(d=>`<img src="${d}" alt="">`).join("")};
+$("wList").onclick=async e=>{const b=e.target.closest("[data-wdel]");if(!b)return;const id=b.dataset.wdel,w=W[id];if(!w)return;
+ try{await db.collection("wishes").doc(id).delete();for(let i=0;i<(w.imgs||0);i++)await db.collection("wishimg").doc(id+"-"+i).delete()}catch(err){toast("Löschen hat nicht geklappt.")}};
+$("wishF").onsubmit=async e=>{e.preventDefault();const url=$("wUrl").value.trim(),note=$("wNote").value.trim();
+ if(!url&&!wImgs.length){toast("Bitte einen Link oder ein Foto angeben.");return}
+ $("wSave").disabled=true;const id="w"+Date.now().toString(36)+newId().slice(-3);let me="";try{me=await (await claude.use("user")).id()}catch(err){}
+ try{for(let i=0;i<wImgs.length;i++)if(!await put("wishimg",id+"-"+i,{img:wImgs[i]}))throw 0;
+  if(!await put("wishes",id,{url,note,imgs:wImgs.length,by:me,ts:Date.now()}))throw 0;
+  $("dWish").close();toast("Abgelegt – Claude kümmert sich drum")}catch(err){}finally{$("wSave").disabled=false}};
 $("tags").onclick=e=>{const b=e.target.closest("button");if(!b)return;tagF=tagF===b.dataset.t?"":b.dataset.t;renderRecs()};
 function onRec(e){const r=e.target.closest(".rc");if(r)openView(r.dataset.id)}
 $("recs").addEventListener("click",onRec);$("recs").addEventListener("keydown",e=>{if(e.key==="Enter")onRec(e)});
@@ -834,6 +867,7 @@ const docs=s=>Object.fromEntries((s?.docs||[]).map(d=>[d.id,typeof d.data==="fun
  const sink={recipes:v=>R=v,ingredients:v=>I=v,plan:v=>P=v,items:v=>L=v};
  (async()=>{try{const u=await claude.use("user"),id=u&&await u.id();if(!id)return;myCol="data/users/"+id;$("addMine").hidden=false;
   db.collection(myCol).onSnapshot(s=>{M=docs(s);if(!$("nav").hidden&&view==="list")renderList()},()=>{})}catch(e){}})();
+ db.collection("wishes").onSnapshot(s=>{W=docs(s);drawWish()},()=>{});
  db.collection("sections").onSnapshot(s=>{CS=docs(s);setSec();if(!$("nav").hidden)render()},()=>{});
  for(const c of need)db.collection(c).onSnapshot(s=>{sink[c](docs(s));got.add(c);ready()},()=>{$("status").hidden=false;$("status").textContent="Fehler beim Laden. Bitte die Seite neu öffnen."});
 })();
