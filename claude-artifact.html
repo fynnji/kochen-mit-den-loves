@@ -500,8 +500,13 @@ async function del(col,id){try{await db.collection(col).doc(id).delete();return 
 /* per: wie viel davon für welches Gericht ist ([{k:Tag oder "r:Rezept",name,label,amts}]); der Rest ist selbst eingetragen */
 async function addToList(name,amts,ing,section,from,mine,per){
  const pool=mine&&myCol?M:L,col=mine&&myCol?myCol:"items";
- const ex=Object.entries(pool).find(([,x])=>!x.done&&(ing?x.ing===ing:(x.name||"").toLowerCase()===name.toLowerCase()));
- if(ex){const [id,x]=ex;const a=(x.amts||[]).map(y=>({...y}));for(const y of amts)addAmt(a,y.q,y.u);
+ const st=ingStem(name);
+ const ex=Object.entries(pool).find(([,x])=>!x.done&&(ing&&x.ing===ing))||Object.entries(pool).find(([,x])=>!x.done&&(!ing||!x.ing||!I[x.ing])&&ingStem(x.name||"")===st);
+ if(ex){const [id,x]=ex;let a=(x.amts||[]).map(y=>({...y})),add=amts||[];
+  // ohne Menge eingetragen + „Stück“ dazu → ohne Menge zählt als 1 Stück
+  const stOnly=xs=>xs.length&&xs.every(y=>y.u==="Stück"&&y.q!=null);
+  if(!a.length&&stOnly(add))a=[{q:1,u:"Stück"}];else if(!add.length&&stOnly(a))add=[{q:1,u:"Stück"}];
+  for(const y of add)addAmt(a,y.q,y.u);if(ing&&!x.ing)x.ing=ing;
   const f=[...new Set([...(x.from||[]),...(from||[])])],o={...x,amts:a,from:f};if(per&&per.length)o.per=[...(x.per||[]),...per];return put(col,id,o)}
  const o={name,ing:ing||"",amts,section:section||"misc",from:from||[],done:false,ts:Date.now()};if(per&&per.length)o.per=per;
  return put(col,newId(),o);

@@ -1,7 +1,7 @@
 /* Kochen mit den Loves – speichert die App auf dem Gerät.
    Start immer sofort aus dem Speicher; im Hintergrund wird die neueste Version geholt.
    Gibt es eine neue Version, sagt der Service Worker der App Bescheid (sie lädt beim nächsten Öffnen neu). */
-const CACHE = "kml-app-v7";
+const CACHE = "kml-app-v8";
 const FILES = ["./", "shim.js", "supabase.js", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
